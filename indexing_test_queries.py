@@ -3,11 +3,12 @@ import sqlite3
 import time
 
 # ==================================================================
-# EXPERIMENT SETUP - ESTABLISH DATABASE CONNECTION AND LOGGER
+# SETUP - ESTABLISH DATABASE CONNECTION AND LOGGER
 # ==================================================================
 db = sqlite3.connect("voter_turnout.db")
 curr = db.cursor()
 
+# Create experiment log
 log = logging.getLogger("query_indexing_log")
 logging.basicConfig(
                     filename="query_indexing.log", 
@@ -63,15 +64,18 @@ def execute_query(query_name, applied_index, query):
     try:
         for test_id in range(1,6):
             log.info("=== BEGINNING TEST: %s ===== ", test_id)
-
             start = time.perf_counter() # Start timer
+
             res = curr.execute(query) # Execute query
+            db.commit()
+
             end = time.perf_counter() # End timer
+            execution_time = end - start
 
-            # TO-DO - COUNT NUMBER OF ROWS FETCHED
+            sum_rows_fetched = sum(res.fetchall()) # Count number of rows fetched
 
-            # Calculate time difference and log execution time MAKE SURE YOU CAN DO MATH OR IF YOU NEED TO SAVE CALCULATION
-            log.info("TEST %s EXECUTION TIME: %s", test_id, end - start)
+            # Calculate time difference and log execution time 
+            log.info("TEST %s FETCHED %s ROWS IN SECONDS: %s", test_id, sum_rows_fetched, execution_time)
             log.info("=== END TEST %s ===== ", test_id)
 
     except:
@@ -99,7 +103,3 @@ execute_query("delete_one_record", "b-tree", delete_one_record)
 execute_query("delete_range_records", "none", delete_range_records)
 execute_query("delete_range_records", "hash", delete_range_records)
 execute_query("delete_range_records", "b-tree", delete_range_records)
-
-# ==================================================================
-# CONVERT EXPERIMENT RESULTS - ADD RESULTS TO A GRAPH
-# ==================================================================
