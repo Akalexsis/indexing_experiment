@@ -1,20 +1,26 @@
 import logging
 import sqlite3
 import time
+import csv
 
 # ==================================================================
-# SETUP - ESTABLISH DATABASE CONNECTION AND LOGGER
+# SETUP - CREATE LOGGER, CSV, AND ESTABLISH DATABASE CONNECTION
 # ==================================================================
 db = sqlite3.connect("voter_turnout.db")
 curr = db.cursor()
 
-# Create experiment log
+# Create experiment log to document events
 log = logging.getLogger("query_indexing_log")
 logging.basicConfig(
                     filename="query_indexing.log", 
                     level=logging.DEBUG,
                     format='%(asctime)s %(levelname)s: %(message)s'
                 )
+
+# Create CSV file to store experiment results
+results_file = open("query_results.csv", "a")
+csv_writer = csv.writer(results_file) # use writer to add data to file
+csv_writer.writerow(["Query Name", "Index", "Test ID", "Execution Time (ms)"]) # Column headers that will be used for all queries
 
 # ==================================================================
 # TEST QUERIES
@@ -74,7 +80,8 @@ def execute_query(query_name, applied_index, query):
 
             sum_rows_fetched = sum(res.fetchall()) # Count number of rows fetched
 
-            # Calculate time difference and log execution time 
+            # Calculate time difference, log execution time, and save data to CSV file
+            csv_writer.writerow([query_name, applied_index, test_id, execution_time])
             log.info("TEST %s FETCHED %s ROWS IN SECONDS: %s", test_id, sum_rows_fetched, execution_time)
             log.info("=== END TEST %s ===== ", test_id)
 
@@ -88,9 +95,9 @@ execute_query("select_all_records", "none", select_all)
 execute_query("select_all_records", "hash", select_all)
 execute_query("select_all_records", "b-tree", select_all)
 
-execute_query("select_election_turnout", "none", select_election_turnout)
-execute_query("select_election_turnout", "hash", select_election_turnout)
-execute_query("select_election_turnout", "b-tree", select_election_turnout)
+execute_query("select_range", "none", select_election_turnout)
+execute_query("select_range", "hash", select_election_turnout)
+execute_query("select_range", "b-tree", select_election_turnout)
 
 execute_query("select_one_election", "none", select_one_election)
 execute_query("select_one_election", "hash", select_one_election)
