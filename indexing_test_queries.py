@@ -93,9 +93,9 @@ select_election_turnout = """
                         WHERE turnout >= 0.05
                     """
 select_geo_turnout = """
-                    SELECT turnout 
+                    SELECT * 
                     FROM {} 
-                    WHERE geo_level="Council District" AND turnout >= 0.05
+                    WHERE geo_level='Council District' AND turnout >= 0.05
                 """
 
 def execute_query(table, query_name, applied_index, query):
@@ -140,16 +140,19 @@ def execute_query(table, query_name, applied_index, query):
 execute_query("voter_turnout", "select_2024_turnout", "none", select_2024_turnout)
 execute_query("voter_turnout", "select_range", "none", select_election_turnout)
 execute_query("voter_turnout", "select_geo_turnout", "none", select_geo_turnout)
+log.info(" == ALL QUERIES WITH NO INDEX COMPLETED ==")
 
 # Apply hash index, execute queries, then drop index once done
 execute_query("hash_voter_turnout", "select_2024_turnout", "hash", select_2024_turnout)
 execute_query("hash_voter_turnout", "select_range", "hash", select_election_turnout)
 execute_query("hash_voter_turnout", "select_geo_turnout", "hash", select_geo_turnout)
+log.info(" == ALL QUERIES WITH HASH INDEX COMPLETED ==")
 
 # Apply btree index, execute queries, then drop index once done
 execute_query("btree_voter_turnout", "select_2024_turnout", "btree", select_2024_turnout)
 execute_query("btree_voter_turnout", "select_range", "btree", select_election_turnout)
 execute_query("btree_voter_turnout", "select_geo_turnout", "btree", select_geo_turnout)
+log.info(" == ALL QUERIES WITH BTREE INDEX COMPLETED ==")
 
 # Close database connection
 curr.close()
