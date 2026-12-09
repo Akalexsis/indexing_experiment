@@ -1,12 +1,12 @@
 import logging
-import sqlite3
+import psycopg2
 import time
 import csv
 
 # ==================================================================
 # SETUP - CREATE LOGGER, CSV, AND ESTABLISH DATABASE CONNECTION
 # ==================================================================
-db = sqlite3.connect("voter_turnout.db")
+db = psycopg2.connect(dbname="postgres")
 curr = db.cursor()
 
 # Create experiment log to document events
@@ -19,44 +19,75 @@ logging.basicConfig(
 
 # Create CSV file to store experiment results
 results_file = open("query_results.csv", "a")
-csv_writer = csv.writer(results_file) # use writer to add data to file
-csv_writer.writerow(["Query Name", "Index", "Test ID", "Execution Time (ms)"]) # Column headers that will be used for all queries
+res_writer = csv.writer(results_file) # use writer to add data to file
+res_writer.writerow(["Query Name", "Index", "Test ID", "Execution Time (ms)"]) # Column headers that will be used for all queries
+
+# CONVERT CSV TO SQL FOR EACH INDEX ================================
+# Create voter turnout table 
+curr.execute(
+    """
+        CREATE TABLE IF NOT EXISTS voter_turnout(
+            geo_level VARCHAR(255),
+            geo_unit INT,
+            voted INT,
+            did_not_vote INT,
+            not_eligible_to_vote INT,
+            turnout REAL,
+            election VARCHAR(255),
+            election_date DATE,
+            election_year INT
+        );
+    """
+)
+
+# Convert data file from csv to SQL table
+with open("Historical_Voter_Turnout.csv") as voter_turnout:
+    voter_data = csv.reader(voter_turnout, delimiter=",")
+
+    for row in voter_data:
+        # Add data in row to tuple to add to sql dataset piece of data 
+        data = (row[0],row[1],row[2],row[3],row[4],row[5],row[6],row[7],row[8],)
+
+        curr.execute(
+            """
+                INSERT INTO voter_turnout(geo_level,
+                            geo_unit,
+                            voted,
+                            did_not_vote,
+                            not_eligible_to_vote,
+                            turnout,
+                            election,
+                            election_date,
+                            election_year)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            data
+        )
+        db.commit()
 
 # ==================================================================
 # TEST QUERIES
 # ==================================================================
 select_all = """
-                SELECT * FROM voter_turnout
+                SELECT * FROM voter_turnout WHERE election_year=2024
             """
 select_election_turnout = """
                         SELECT turnout, election 
                         FROM voter_turnout 
-                        WHERE year BETWEEN 2020 AND 2024
+                        WHERE election_year BETWEEN 2020 AND 2024
                     """
 select_one_election = """
                     SELECT turnout 
                     FROM voter_turnout 
                     WHERE geo_unit=20 AND election="2024 Presidential Primary"
                 """
-delete_one_record = """
-                DELETE FROM voter_turnout WHERE geo_unit=20 AND election="2024 Presidential Primary"
-            """
-delete_range_records = """
-                    DELETE FROM voter_turnout WHERE year BETWEEN 2020 AND 2024
-                """
 
-# ==================================================================
-# APPLY INDEXES TO DATABASE
-# ==================================================================
-
-# ==================================================================
-# TEST QUERIES 
-# ==================================================================
 def execute_query(query_name, applied_index, query):
     """ 
-        query_name (string) -> name of the query being executed, used to identify the query that will be executed
-        applied_index (string) -> name of indexing strategy being applied to the query. Acceptable values include:
-                                    "hash", "b-tree", or "none" which indicates that no indexing strategy was applied
+        query_name (string) -> identifies the query that will be executed
+        applied_index (string) -> name of indexing strategy being applied to the query. 
+                                Acceptable values include: "hash", "b-tree", or "none" 
+                                which indicates that no indexing strategy was applied
         query (SQL query) -> query that will be executed for testing purposes
 
         Given a query "query", execute it 5 times for data testing.
@@ -65,6 +96,12 @@ def execute_query(query_name, applied_index, query):
     """
     # Log query being used along with the indexing strategy that's applied 
     log.info("=== BEGINNING %s EXECUTION TEST WITH %s INDEX STRATEGY ===== ", query_name, applied_index)
+
+    # Apply selected index to table based on input parameters
+    if applied_index == "hash": curr.execute("""CREATE INDEX hash_idx ON voter_turnout USING hash (geo_level) INCLUDE (turnout);""")
+    elif applied_index == "btree": curr.execute("""CREATE INDEX btree_idx ON voter_turnout (geo_level) INCLUDE (turnout);""")
+    curr.execute("ANALYZE voter_turnout")
+    db.commit()
 
     # Execute given query 5 times, log output for each test
     try:
@@ -78,35 +115,33 @@ def execute_query(query_name, applied_index, query):
             end = time.perf_counter() # End timer
             execution_time = end - start
 
-            sum_rows_fetched = sum(res.fetchall()) # Count number of rows fetched
-
             # Calculate time difference, log execution time, and save data to CSV file
-            csv_writer.writerow([query_name, applied_index, test_id, execution_time])
-            log.info("TEST %s FETCHED %s ROWS IN SECONDS: %s", test_id, sum_rows_fetched, execution_time)
+            res_writer.writerow([query_name, applied_index, test_id, execution_time])
+            log.info("TEST %s EXECUTED IN MILISECONDS: %s", test_id, execution_time)
             log.info("=== END TEST %s ===== ", test_id)
+
+        # Drop index to prepare for next series of tests
+        curr.execute("DROP INDEX %s FROM voter_turnout", applied_index+"_idx")
+        db.commit()
 
     except:
         log.error("=== ERROR: FAILED TO EXECUTE TEST %s FOR QUERY %s ===== ", test_id, query_name)
 
 # ==================================================================
-# QUERY EXECUTION SPACE - RUN AND TIME QUERY EXECUTIONS
+# QUERY EXECUTION SPACE - RUN AND LOG QUERY EXECUTIONS
 # ==================================================================
 execute_query("select_all_records", "none", select_all)
 execute_query("select_all_records", "hash", select_all)
-execute_query("select_all_records", "b-tree", select_all)
+execute_query("select_all_records", "btree", select_all)
 
 execute_query("select_range", "none", select_election_turnout)
 execute_query("select_range", "hash", select_election_turnout)
-execute_query("select_range", "b-tree", select_election_turnout)
+execute_query("select_range", "btree", select_election_turnout)
 
 execute_query("select_one_election", "none", select_one_election)
 execute_query("select_one_election", "hash", select_one_election)
-execute_query("select_one_election", "b-tree", select_one_election)
+execute_query("select_one_election", "btree", select_one_election)
 
-execute_query("delete_one_record", "none", delete_one_record)
-execute_query("delete_one_record", "hash", delete_one_record)
-execute_query("delete_one_record", "b-tree", delete_one_record)
-
-execute_query("delete_range_records", "none", delete_range_records)
-execute_query("delete_range_records", "hash", delete_range_records)
-execute_query("delete_range_records", "b-tree", delete_range_records)
+# Close database connection
+curr.close()
+db.close()
