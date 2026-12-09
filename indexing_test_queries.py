@@ -98,7 +98,7 @@ def execute_query(query_name, applied_index, query):
     log.info("=== BEGINNING %s EXECUTION TEST WITH %s INDEX STRATEGY ===== ", query_name, applied_index)
 
     # Apply selected index to table based on input parameters
-    if applied_index == "hash": curr.execute("""CREATE INDEX hash_idx ON voter_turnout USING hash (geo_level) INCLUDE (turnout);""")
+    if applied_index == "hash": curr.execute("""CREATE INDEX hash_idx ON voter_turnout USING hash (turnout);""")
     elif applied_index == "btree": curr.execute("""CREATE INDEX btree_idx ON voter_turnout (geo_level) INCLUDE (turnout);""")
     curr.execute("ANALYZE voter_turnout")
     db.commit()
@@ -121,7 +121,7 @@ def execute_query(query_name, applied_index, query):
             log.info("=== END TEST %s ===== ", test_id)
 
         # Drop index to prepare for next series of tests
-        curr.execute("DROP INDEX %s FROM voter_turnout", applied_index+"_idx")
+        if applied_index != "none": curr.execute("DROP INDEX %s FROM voter_turnout", applied_index+"_idx")
         db.commit()
 
     except:
